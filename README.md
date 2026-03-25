@@ -153,3 +153,11 @@ python decryptor.py
      - `decryptor.py` 中的 `FORWARD_ENDPOINT`
      - （可选）`templates/index.html` 中展示的端口文案
 
+## 免责声明
+
+1. 本项目仅用于交流学习使用，请勿用于非法用途
+
+2. 本项目暂不清楚是否会触发封号，请使用小号测试使用
+
+3. 本项目仅开源测试版
+
