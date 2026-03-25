@@ -5,7 +5,8 @@ import os
 import re
 import sys
 from datetime import UTC, datetime
-from flask import Flask, request, jsonify, render_template, send_from_directory
+import difflib
+from flask import Flask, request, jsonify, render_template, send_from_directory, abort
 from utils import KardsDecryptor
 import threading
 
@@ -14,15 +15,17 @@ import threading
 # ==========================================
 if getattr(sys, 'frozen', False):
     template_folder = os.path.join(sys._MEIPASS, 'templates')
+    image_folder = os.path.join(sys._MEIPASS, 'all_image')
 else:
     template_folder = 'templates'
+    image_folder = os.path.join(os.path.dirname(__file__), 'all_image')
 
 app = Flask(__name__, template_folder=template_folder)
 
 log = logging.getLogger('werkzeug')
 log.setLevel(logging.ERROR)
 
-RECEIVER_HOST = "127.0.0.1"
+RECEIVER_HOST = "0.0.0.0"
 RECEIVER_PORT = 44556
 captured_sessions = []
 current_player_id = None
@@ -30,6 +33,35 @@ current_player_name_full = "N/A"
 starting_hand_card_list = {}
 deck_list = {}
 decryptor = KardsDecryptor()
+
+def _normalize_slug(s: str) -> str:
+    """Normalize card slugs for fuzzy matching."""
+    if s is None:
+        return ""
+    s = str(s).lower().strip()
+    s = s.replace(" ", "_").replace("-", "_")
+    # Keep underscores and ASCII letters/digits only.
+    s = re.sub(r"[^a-z0-9_]", "", s)
+    return s
+
+
+def _build_all_image_index():
+    """Pre-scan available image filenames for fast fuzzy lookup."""
+    index = []  # list of (normalized_stem, filename)
+    try:
+        if os.path.isdir(image_folder):
+            for fn in os.listdir(image_folder):
+                if fn.lower().endswith(".avif"):
+                    stem = os.path.splitext(fn)[0]
+                    index.append((_normalize_slug(stem), fn))
+    except Exception as e:
+        print(f"[Warning] Failed to build all_image index: {e}")
+    # Deterministic ordering for tie-breaking.
+    index.sort(key=lambda x: x[1].lower())
+    return index
+
+
+ALL_IMAGE_INDEX = _build_all_image_index()
 
 def utc_now_iso_z() -> str:
     return datetime.now(UTC).isoformat().replace("+00:00", "Z")
@@ -221,8 +253,32 @@ def api_current_state():
 
 @app.route('/all_image/<path:filename>', methods=['GET'])
 def all_image(filename):
-    image_dir = os.path.join(os.path.dirname(__file__), 'all_image')
-    return send_from_directory(image_dir, filename)
+    # 1) Fast path: exact match.
+    image_dir = image_folder
+    requested_basename = os.path.basename(filename)
+    requested_path = os.path.join(image_dir, requested_basename)
+    if os.path.isfile(requested_path):
+        return send_from_directory(image_dir, requested_basename)
+
+    # 2) Fuzzy match by similarity (>= 70%), return the first best candidate.
+    requested_stem = os.path.splitext(requested_basename)[0]
+    requested_norm = _normalize_slug(requested_stem)
+    if not requested_norm or not ALL_IMAGE_INDEX:
+        abort(404)
+
+    # Compute similarity ratio using Python's standard library.
+    # Note: we only compare stems (without extension).
+    scored = []
+    for cand_norm_stem, cand_filename in ALL_IMAGE_INDEX:
+        ratio = difflib.SequenceMatcher(None, requested_norm, cand_norm_stem).ratio()
+        scored.append((ratio, cand_filename))
+    scored.sort(key=lambda x: x[0], reverse=True)
+
+    best_ratio, best_filename = scored[0]
+    if best_ratio < 0.7:
+        abort(404)
+
+    return send_from_directory(image_dir, best_filename)
 
 @app.route('/')
 def index():

@@ -1,3 +1,8 @@
+"""
+Kards 解密方法：https://github.com/Xuewu-awa/kards-packet-decryptor
+"""
+
+
 import base64
 import hashlib
 import json
