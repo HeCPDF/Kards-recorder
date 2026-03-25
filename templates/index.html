@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>KARDS Traffic Monitor WebUI</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: #111827; }
+        ::-webkit-scrollbar-thumb { background: #374151; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #4B5563; }
+        .fade-in { animation: fadeIn 0.3s ease-in-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: translateY(-5px); } to { opacity: 1; transform: translateY(0); } }
+    </style>
+</head>
+<body class="bg-gray-950 text-gray-200 font-sans min-h-screen p-6">
+    <div class="max-w-6xl mx-auto">
+        <header class="flex justify-between items-center mb-8 border-b border-gray-800 pb-4">
+            <div>
+                <h1 class="text-3xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-emerald-400 tracking-tight">
+                    KARDS 记牌器 WebUI
+                </h1>
+                <p class="text-gray-500 text-sm mt-1">由Pandabot工作室开发，访问主页：<a href="https://kards.pandabot.com.cn" target="_blank">kards.pandabot.com.cn</a></p>
+                <p class="text-gray-500 text-sm mt-1">本记牌器仅用于学习交流，请勿用于非法用途。访问<a href="https://github.com/PandaXHFF/Kards-recorder" target="_blank">Github</a></p>
+            </div>
+            <div class="flex items-center space-x-3 bg-gray-900 px-4 py-2 rounded-full border border-gray-800 shadow-inner">
+                <span class="relative flex h-3 w-3">
+                  <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
+                  <span class="relative inline-flex rounded-full h-3 w-3 bg-emerald-500"></span>
+                </span>
+                <span class="text-emerald-400 text-sm font-mono tracking-wide">PORT: 44556</span>
+            </div>
+        </header>
+
+        <main>
+            <div class="flex flex-col gap-6">
+                <section class="bg-gray-900 rounded-xl border border-gray-800 p-5">
+                    <div class="flex items-center justify-between mb-3">
+                        <h2 class="text-lg font-semibold text-gray-200">玩家信息</h2>
+                    </div>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
+                        <div class="bg-gray-950 p-3 rounded-lg border border-gray-800/60">
+                            <div class="text-xs text-gray-500 mb-1 uppercase tracking-wider">玩家名</div>
+                            <div id="player-name" class="text-sm text-yellow-400 font-mono break-all">N/A</div>
+                        </div>
+                        <div class="bg-gray-950 p-3 rounded-lg border border-gray-800/60">
+                            <div class="text-xs text-gray-500 mb-1 uppercase tracking-wider">玩家ID</div>
+                            <div id="player-id" class="text-sm text-emerald-400 font-mono break-all">N/A</div>
+                        </div>
+                    </div>
+                </section>
+
+                <section class="bg-gray-900 rounded-xl border border-gray-800 p-5">
+                    <div class="flex items-center justify-between mb-3">
+                        <h2 class="text-lg font-semibold text-gray-200">初始手牌</h2>
+                        <div id="starting-count" class="text-xs text-gray-500 font-mono">0</div>
+                    </div>
+                    <div id="starting-hand" class="min-h-[96px] bg-gray-950 rounded-lg border border-gray-800/60 p-4 grid grid-cols-5 gap-3">
+                        <span class="text-sm text-gray-600">等待匹配数据中...</span>
+                    </div>
+                </section>
+
+                <section class="bg-gray-900 rounded-xl border border-gray-800 p-5">
+                    <div class="flex items-center justify-between mb-3">
+                        <h2 class="text-lg font-semibold text-gray-200">卡堆</h2>
+                        <div id="deck-count" class="text-xs text-gray-500 font-mono">0</div>
+                    </div>
+                    <div id="deck" class="min-h-[96px] bg-gray-950 rounded-lg border border-gray-800/60 p-4 grid grid-cols-5 gap-3">
+                        <span class="text-sm text-gray-600">等待卡堆数据中...</span>
+                    </div>
+                </section>
+            </div>
+        </main>
+    </div>
+
+    <script>
+        async function fetchCurrentState() {
+            try {
+                const res = await fetch('/api/current_state');
+                const state = await res.json();
+                renderState(state);
+            } catch (e) {
+                console.error("Failed to fetch current state:", e);
+            }
+        }
+
+        function renderState(state) {
+            const playerIdEl = document.getElementById('player-id');
+            const playerNameEl = document.getElementById('player-name');
+            const startingEl = document.getElementById('starting-hand');
+            const startingCountEl = document.getElementById('starting-count');
+            const deckEl = document.getElementById('deck');
+            const deckCountEl = document.getElementById('deck-count');
+
+            const currentPlayerId = state?.current_player_id ?? 'N/A';
+            const playerNameFull = state?.player_name_full ?? 'N/A';
+            playerIdEl.textContent = currentPlayerId;
+            playerNameEl.textContent = playerNameFull;
+
+            const startingMap = state?.starting_hand_card_list ?? {};
+            const startingEntries = Object.entries(startingMap);
+            const startingCards = startingEntries.map(([cardId, name]) => ({ cardId, name }));
+
+            startingCountEl.textContent = startingCards.length.toString();
+            if (startingCards.length === 0) {
+                startingEl.innerHTML = `<span class="text-sm text-gray-600">等待匹配数据中...</span>`;
+            } else {
+                startingEl.innerHTML = startingCards.map(({ cardId, name }) => buildCardImageHtml(name, `手牌#${cardId}`)).join('');
+            }
+
+            const deckMap = state?.deck_list ?? {};
+            const deckEntries = Object.entries(deckMap);
+            deckEntries.sort((a, b) => {
+                const na = Number(a[0]);
+                const nb = Number(b[0]);
+                const aNaN = Number.isNaN(na);
+                const bNaN = Number.isNaN(nb);
+                if (aNaN && bNaN) return 0;
+                if (aNaN) return 1;
+                if (bNaN) return -1;
+                return na - nb;
+            });
+            const deckCards = deckEntries.map(([location, name]) => ({ location, name }));
+
+            deckCountEl.textContent = deckCards.length.toString();
+            if (deckCards.length === 0) {
+                deckEl.innerHTML = `<span class="text-sm text-gray-600">等待卡堆数据中...</span>`;
+            } else {
+                deckEl.innerHTML = deckCards.map(({ location, name }) => buildCardImageHtml(name, `卡堆#${location}`)).join('');
+            }
+        }
+
+        function buildCardImageHtml(cardName, label) {
+            const fileName = `${cardName}.avif`;
+            const src = `/all_image/${encodeURIComponent(fileName)}`;
+            const safeTitle = `${label} ${cardName}`;
+            return `
+                <div class="bg-gray-900 rounded-lg border border-gray-800 overflow-hidden">
+                    <img
+                        src="${src}"
+                        alt="${safeTitle}"
+                        title="${safeTitle}"
+                        class="w-full h-auto block"
+                        loading="lazy"
+                        onerror="this.style.display='none';this.nextElementSibling.style.display='block';"
+                    />
+                    <div class="hidden p-2 text-[11px] text-red-300 font-mono break-all">
+                        图片缺失: ${fileName}
+                    </div>
+                </div>
+            `;
+        }
+
+        setInterval(fetchCurrentState, 2000);
+        fetchCurrentState();
+    </script>
+</body>
+</html>

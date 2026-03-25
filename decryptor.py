@@ -95,90 +95,6 @@ def download_mitm_cert(timeout_sec: int = 10):
     with opener.open(req, timeout=timeout_sec) as resp:
         return resp.read()
 
-def write_addon_script():
-    addon_code = f"""
-import base64
-import json
-import urllib.error
-import urllib.request
-from datetime import datetime
-from pathlib import Path
-from mitmproxy import http
-
-TRAFFIC_LOG_FILE = Path(r"{TARGET_TRAFFIC_LOG_FILE}")
-TARGET_HOST = "{TARGET_HOST}"
-FORWARD_ENDPOINT = "{FORWARD_ENDPOINT}"
-
-def _append_log(item: dict):
-    TRAFFIC_LOG_FILE.parent.mkdir(parents=True, exist_ok=True)
-    with TRAFFIC_LOG_FILE.open("a", encoding="utf-8") as f:
-        f.write(json.dumps(item, ensure_ascii=False) + "\\n")
-
-def _is_target_flow(flow: http.HTTPFlow) -> bool:
-    return flow.request.host == TARGET_HOST
-
-def _to_b64(data: bytes) -> str:
-    if not data:
-        return ""
-    return base64.b64encode(data).decode("ascii")
-
-def _forward_payload(payload: dict):
-    try:
-        body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-        req = urllib.request.Request(
-            url=FORWARD_ENDPOINT,
-            data=body,
-            headers={{"Content-Type": "application/json"}},
-            method="POST",
-        )
-        # Disable proxy for local forward to avoid recursive proxying.
-        proxy_handler = urllib.request.ProxyHandler({{}})
-        opener = urllib.request.build_opener(proxy_handler)
-        
-        with opener.open(req, timeout=2.0) as resp:
-            pass
-    except Exception as e:
-        print(f"[addon] forward failed: {{e}}")
-        return
-
-def request(flow: http.HTTPFlow):
-    if not _is_target_flow(flow):
-        return
-    request_content = flow.request.raw_content or b""
-    _forward_payload({{
-        "ts": datetime.utcnow().isoformat() + "Z",
-        "type": "request",
-        "method": flow.request.method,
-        "scheme": flow.request.scheme,
-        "host": flow.request.host,
-        "port": flow.request.port,
-        "path": flow.request.path,
-        "url": flow.request.pretty_url,
-        "headers": dict(flow.request.headers),
-        "body_b64": _to_b64(request_content),
-    }})
-
-def response(flow: http.HTTPFlow):
-    if not _is_target_flow(flow):
-        return
-    response_content = flow.response.raw_content or b""
-    _forward_payload({{
-        "ts": datetime.utcnow().isoformat() + "Z",
-        "type": "response",
-        "method": flow.request.method,
-        "scheme": flow.request.scheme,
-        "host": flow.request.host,
-        "port": flow.request.port,
-        "path": flow.request.path,
-        "url": flow.request.pretty_url,
-        "status_code": flow.response.status_code,
-        "reason": flow.response.reason,
-        "headers": dict(flow.response.headers),
-        "body_b64": _to_b64(response_content),
-    }})
-"""
-    ADDON_FILE.write_text(addon_code.strip() + "\n", encoding="utf-8")
-
 def ensure_mitmdump():
     try:
         subprocess.run(
@@ -194,7 +110,6 @@ def ensure_mitmdump():
 
 
 def start_mitmdump():
-    mitm_log_fp = MITM_LOG_FILE.open("a", encoding="utf-8")
     cmd = [
         "mitmdump",
         "-p",
@@ -208,11 +123,11 @@ def start_mitmdump():
     ]
     proc = subprocess.Popen(
         cmd,
-        stdout=mitm_log_fp,
-        stderr=mitm_log_fp,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
         cwd=str(WORK_DIR),
     )
-    return proc, mitm_log_fp
+    return proc
 
 
 def install_cert_to_windows_root(cert_bytes: bytes):
@@ -272,15 +187,13 @@ def wait_for_shutdown(proc: subprocess.Popen):
 def main():
     ensure_dirs()
     ensure_mitmdump()
-    write_addon_script()
 
     save_current_proxy()
     atexit.register(restore_system_proxy)
 
     print(f"[{datetime.now()}] 启动 mitmdump 代理 {PROXY_SERVER}")
-    proc, mitm_log_fp = start_mitmdump()
+    proc = start_mitmdump()
 
-    # Give mitmdump some time to start listening.
     time.sleep(2)
     set_system_proxy(PROXY_SERVER)
     print(f"[{datetime.now()}] 已设置系统代理 -> {PROXY_SERVER}")
@@ -307,7 +220,6 @@ def main():
         wait_for_shutdown(proc)
     finally:
         restore_system_proxy()
-        mitm_log_fp.close()
         print(f"[{datetime.now()}] 已退出，系统代理已恢复")
 
 
