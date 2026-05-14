@@ -132,11 +132,10 @@ def _remove_card_from_deck(card_id: Any) -> Optional[dict]:
     card_id_int = _coerce_int(card_id)
     if card_id_int is None:
         return None
-    key = card_id_int if card_id_int in deck_list else str(card_id_int)
-    name = deck_list.pop(key, None)
-    if name is None:
-        return None
-    return _card_state_entry(card_id_int, name)
+    for key in (card_id_int, str(card_id_int)):
+        if key in deck_list:
+            return deck_list.pop(key)
+    return None
 
 
 def _combined_known_cards() -> Dict[int, str]:
@@ -159,13 +158,12 @@ def _record_played_card(card_id: Any, removed_card: Optional[dict]) -> None:
     if card_id_int is None:
         return
     if isinstance(removed_card, dict):
-        entry = dict(removed_card)
+        name = removed_card.get("name")
     else:
-        entry = _card_state_entry(card_id_int, _combined_known_cards().get(card_id_int, ""))
-    entry["card_id"] = card_id_int
-    if not entry.get("name"):
-        entry["name"] = _combined_known_cards().get(card_id_int, "")
-    played_card_list.append(entry)
+        name = removed_card
+    if not name:
+        return
+    played_card_list.append({"card_id": card_id_int, "name": name})
 
 
 def _normalize_slug(s: Any) -> str:
@@ -240,8 +238,12 @@ def load_card_metadata() -> Tuple[Dict[str, dict], Dict[Any, dict]]:
 
     def add_alias(alias: Any, meta: dict):
         if alias:
-            metadata_by_alias[str(alias).lower()] = meta
-            metadata_by_alias[_normalize_slug(alias)] = meta
+            alias_text = str(alias).strip()
+            keys = (alias_text.lower(), _normalize_slug(alias_text))
+            for key in keys:
+                if not key:
+                    continue
+                metadata_by_alias[key] = meta
 
     for edge in edges:
         node = edge.get("node", edge) if isinstance(edge, dict) else {}
@@ -254,7 +256,7 @@ def load_card_metadata() -> Tuple[Dict[str, dict], Dict[Any, dict]]:
         image = data.get("image") or os.path.basename(str(node.get("imageUrl") or ""))
         title = data.get("title") or {}
         meta = {
-            "card_data_id": image or (f"{card_id}.avif" if card_id else ""),
+            "card_data_id": card_id or "",
             "image": image or "",
             "title_en": _localized_text(title, "en-EN", "en-US", "en"),
             "title_zh": _localized_text(title, "zh-Hans", "zh-CN", "zh"),
@@ -271,9 +273,6 @@ def load_card_metadata() -> Tuple[Dict[str, dict], Dict[Any, dict]]:
         if card_id:
             metadata_by_id[card_id] = meta
             add_alias(card_id, meta)
-            add_alias(f"card_{card_id}", meta)
-            add_alias(f"card_unit_{card_id}", meta)
-            add_alias(f"card_event_{card_id}", meta)
         if image:
             add_alias(os.path.splitext(os.path.basename(image))[0], meta)
         add_alias(meta["title_en"], meta)
@@ -328,8 +327,8 @@ def _card_state_entry(card_id: Any, name: Any) -> dict:
     name_text = str(name or "")
     metadata = _lookup_card_metadata(name_text)
     entry = dict(metadata) if metadata else {
-        "card_data_id": f"{name_text}.avif",
-        "image": "",
+        "card_data_id": "",
+        "image": f"{name_text}.avif",
         "title_en": name_text,
         "title_zh": name_text,
         "type": "",
@@ -719,18 +718,29 @@ def _download_missing_image_worker(filename: str):
     local_path = Path(IMAGE_DIR) / filename
     tmp_path = local_path.with_name(f"{local_path.name}.tmp")
     try:
+        if local_path.is_file():
+            return
+        remote_url = f"{REMOTE_IMAGE_URL_PREFIX}/{urllib.parse.quote(filename)}"
+        req = _make_http_request(remote_url, accept="image/avif,image/*,*/*")
         local_path.parent.mkdir(parents=True, exist_ok=True)
-        url = f"{REMOTE_IMAGE_URL_PREFIX}/{urllib.parse.quote(filename)}"
-        _download_file(url, tmp_path, timeout_sec=30)
+        with urllib.request.urlopen(req, timeout=20) as resp:
+            if getattr(resp, "status", 200) != 200:
+                return
+            data = resp.read(20 * 1024 * 1024 + 1)
+        if not data or len(data) > 20 * 1024 * 1024:
+            return
+        tmp_path.write_bytes(data)
         tmp_path.replace(local_path)
+        global ALL_IMAGE_INDEX
+        ALL_IMAGE_INDEX = _build_all_image_index()
         print(f"[assets] downloaded missing image: {filename}")
-    except Exception as e:
+    except (urllib.error.URLError, TimeoutError, OSError) as e:
         print(f"[assets] failed to download image {filename}: {e}")
+    finally:
         try:
             tmp_path.unlink(missing_ok=True)
         except Exception:
             pass
-    finally:
         with _image_download_lock:
             _image_download_inflight.discard(filename)
 
@@ -785,23 +795,47 @@ def _ensure_all_image_folder():
 
 
 def _check_and_update_before_start():
-    if not getattr(sys, "frozen", False):
-        return True
     try:
         req = _make_http_request(VERSION_API_URL, accept="application/json,*/*;q=0.8")
         with urllib.request.urlopen(req, timeout=10) as resp:
             payload = json.loads(resp.read().decode("utf-8", errors="ignore"))
-        remote = _extract_version_info(payload).get("recorder_version")
-        if not _is_version_newer(remote, APP_VERSION):
-            return True
-        new_exe_path = exe_dir / f"kards_recorder_{remote}.exe"
-        print(f"[update] recorder_version {remote} available, downloading...")
-        _download_file(RECORDER_DOWNLOAD_URL, new_exe_path)
-        _launch_self_replace(new_exe_path, Path(sys.executable).resolve())
-        return False
     except Exception as e:
         print(f"[update_warning] version check failed, continuing current version: {e}")
         return True
+
+    try:
+        version_info = _extract_version_info(payload)
+    except ValueError as e:
+        print(f"[update_warning] {e}, continuing current version")
+        return True
+
+    remote_recorder_version = version_info["recorder_version"]
+    need_recorder_update = _is_version_newer(remote_recorder_version, APP_VERSION)
+    print(f"[update] recorder version: local {APP_VERSION}, remote {remote_recorder_version}")
+    if not need_recorder_update:
+        return True
+
+    if not getattr(sys, "frozen", False):
+        return _abort_startup_with_error(
+            "newer recorder version is required, but self-update only works in packaged exe mode"
+        )
+
+    current_exe = Path(sys.executable).resolve()
+    download_path = current_exe.with_name(f"{current_exe.stem}.new{current_exe.suffix}")
+    try:
+        if download_path.exists():
+            download_path.unlink()
+        print(f"[update] downloading new recorder from: {RECORDER_DOWNLOAD_URL}")
+        _download_file(RECORDER_DOWNLOAD_URL, download_path, timeout_sec=60)
+        _launch_self_replace(download_path, current_exe)
+        print("[update] update downloaded, restarting recorder...")
+        return False
+    except Exception as e:
+        try:
+            download_path.unlink(missing_ok=True)
+        except Exception:
+            pass
+        return _abort_startup_with_error(f"recorder self-update failed: {e}")
 
 
 def _ps_single_quote(value: Any):
@@ -928,6 +962,7 @@ def _stop_listen(timeout_sec: float = 5.0):
 def process_data_async(item: Dict[str, Any]):
     global current_player_id, current_player_name_full, deck_list, now_hand_card_list
     global played_card_list, player_side, processed_play_action_keys, match_id
+    global player_name_full
 
     def _cards_to_hand_entries(cards: Any) -> list:
         entries = []
@@ -936,7 +971,7 @@ def process_data_async(item: Dict[str, Any]):
                 cid = card.get("card_id")
                 name = card.get("name")
                 if cid is not None and name:
-                    entries.append(_card_state_entry(cid, _card_display_slug(name)))
+                    entries.append({"card_id": cid, "name": _card_display_slug(name)})
         return entries
 
     try:
@@ -950,21 +985,25 @@ def process_data_async(item: Dict[str, Any]):
             if body_b64:
                 try:
                     decoded_bytes = base64.b64decode(body_b64)
-                    body_decoded_json = json.loads(decoded_bytes.decode("utf-8", errors="replace"))
+                    body_decoded_str = decoded_bytes.decode("utf-8", errors="replace")
+                    body_decoded_json = json.loads(body_decoded_str)
                 except Exception as e:
                     body_decoded_json = {"error": "JSON解析失败", "raw": str(e)}
-            captured_sessions.insert(0, {
+            session_entry = {
                 "ts": item.get("ts", utc_now_iso_z()),
                 "method": item.get("method"),
                 "url": item.get("url"),
                 "body_decoded": body_decoded_json,
-            })
-            player_name = body_decoded_json.get("player_name")
-            player_tag = body_decoded_json.get("player_tag")
+            }
+            captured_sessions.insert(0, session_entry)
+            session_raw_data = body_decoded_json
+            player_name = session_raw_data.get("player_name")
+            player_tag = session_raw_data.get("player_tag")
             if player_name is None or player_tag is None:
                 return None
-            current_player_name_full = f"{player_name}#{player_tag}"
-            current_player_id = body_decoded_json.get("player_id")
+            player_name_full = f"{player_name}#{player_tag}"
+            current_player_id = session_raw_data.get("player_id")
+            current_player_name_full = player_name_full
             if len(captured_sessions) > 50:
                 captured_sessions.pop()
             return None
@@ -977,7 +1016,9 @@ def process_data_async(item: Dict[str, Any]):
             body_b64 = item.get("body_b64")
             if body_b64:
                 try:
-                    body_decoded_json = json.loads(base64.b64decode(body_b64).decode("utf-8", errors="replace"))
+                    decoded_bytes = base64.b64decode(body_b64)
+                    body_decoded_str = decoded_bytes.decode("utf-8", errors="replace")
+                    body_decoded_json = json.loads(body_decoded_str)
                 except Exception as e:
                     body_decoded_json = {"error": "JSON解析失败", "raw": str(e)}
             match_and_starting_data = body_decoded_json.get("match_and_starting_data")
@@ -1002,10 +1043,14 @@ def process_data_async(item: Dict[str, Any]):
                 "right" if action_side == "left" else "left" if action_side == "right" else None
             )
             starting_data = match_and_starting_data.get("starting_data")
+            is_ai_match = starting_data.get("is_ai_match", False) if starting_data else False
+            _ = is_ai_match
             if player_side == "left":
-                now_hand_card_list = _cards_to_hand_entries(starting_data.get("starting_hand_left") if starting_data else None)
+                starting_hand_left = starting_data.get("starting_hand_left") if starting_data else None
+                now_hand_card_list = _cards_to_hand_entries(starting_hand_left)
             elif player_side == "right":
-                now_hand_card_list = _cards_to_hand_entries(starting_data.get("starting_hand_right") if starting_data else None)
+                starting_hand_right = starting_data.get("starting_hand_right") if starting_data else None
+                now_hand_card_list = _cards_to_hand_entries(starting_hand_right)
             return None
 
         if re.fullmatch(r"/matches/v2/\d+/mulligan", path):
@@ -1014,7 +1059,9 @@ def process_data_async(item: Dict[str, Any]):
             body_b64 = item.get("body_b64")
             if body_b64:
                 try:
-                    body_decoded_json = json.loads(base64.b64decode(body_b64).decode("utf-8", errors="replace"))
+                    decoded_bytes = base64.b64decode(body_b64)
+                    body_decoded_str = decoded_bytes.decode("utf-8", errors="replace")
+                    body_decoded_json = json.loads(body_decoded_str)
                 except Exception as e:
                     body_decoded_json = {"error": "JSON解析失败", "raw": str(e)}
             _append_json_array(_get_temp_match_log_path(match_id), {
@@ -1037,10 +1084,12 @@ def process_data_async(item: Dict[str, Any]):
                 ]
                 return None
             if type_ == "response":
-                replacement_entries = _cards_to_hand_entries(body_decoded_json.get("replacement_cards") or [])
+                replacement_cards = body_decoded_json.get("replacement_cards") or []
+                replacement_entries = _cards_to_hand_entries(replacement_cards)
                 now_hand_card_list.extend(replacement_entries)
                 deck_list = {}
-                for card in body_decoded_json.get("deck") or []:
+                deck_l = body_decoded_json.get("deck") or []
+                for card in deck_l:
                     if not isinstance(card, dict):
                         continue
                     card_id = card.get("card_id")
@@ -1094,7 +1143,10 @@ def process_data_async(item: Dict[str, Any]):
                 if type_ == "response" and action_type == "ActionEndMatch":
                     action_data = decrypted_payload.get("action_data") or {}
                     winner_side = action_data.get("winner_side") or None
-                    win = bool(winner_side and winner_side == player_side)
+                    if winner_side and winner_side == player_side:
+                        win = True
+                    else:
+                        win = False
                     end_player_id = current_player_id
                     end_player_name = current_player_name_full
                     end_player_side = player_side
@@ -1201,15 +1253,20 @@ def api_clear():
 
 @app.route("/api/current_state", methods=["GET"])
 def api_current_state():
-    deck_cards = [_card_state_entry(card_id, name) for card_id, name in deck_list.items()]
+    safe_deck = {str(k): v for k, v in _combined_known_cards().items() if k is not None}
+    deck_cards = [_card_state_entry(card_id, name) for card_id, name in safe_deck.items()]
+    played_cards = [
+        _card_state_entry(card.get("card_id"), card.get("name"))
+        for card in played_card_list
+        if isinstance(card, dict)
+    ]
     return jsonify({
         "current_player_id": current_player_id,
         "player_name_full": current_player_name_full,
-        "deck_list": deck_list,
+        "deck_list": safe_deck,
         "deck_cards": deck_cards,
-        "now_hand_card_list": now_hand_card_list,
-        "played_card_list": played_card_list,
-        "player_side": player_side,
+        "now_hand_card_list": [],
+        "played_card_list": played_cards,
     })
 
 
