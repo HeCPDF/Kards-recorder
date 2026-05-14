@@ -14,30 +14,37 @@
         @keyframes fadeIn { from { opacity: 0; transform: translateY(-5px); } to { opacity: 1; transform: translateY(0); } }
     </style>
 </head>
-<body class="bg-gray-950 text-gray-200 font-sans min-h-screen p-6">
+<body class="bg-gray-950 text-gray-200 font-sans min-h-screen p-3 sm:p-6">
     <div class="max-w-6xl mx-auto">
-        <header class="flex justify-between items-center mb-8 border-b border-gray-800 pb-4">
+        <header class="flex flex-col gap-4 sm:flex-row sm:justify-between sm:items-center mb-6 sm:mb-8 border-b border-gray-800 pb-4">
             <div>
-                <h1 class="text-3xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-emerald-400 tracking-tight">
+                <h1 class="text-2xl sm:text-3xl font-extrabold text-transparent bg-clip-text bg-gradient-to-r from-blue-400 to-emerald-400 tracking-tight">
                     KARDS 记牌器 WebUI
                 </h1>
-                <p class="text-gray-500 text-sm mt-1">由Pandabot工作室开发，访问主页：<a href="https://kards.pandabot.com.cn" target="_blank">kards.pandabot.com.cn</a></p>
-                <p class="text-gray-500 text-sm mt-1">本记牌器仅用于学习交流，请勿用于非法用途。访问<a href="https://github.com/PandaXHFF/Kards-recorder" target="_blank">Github</a></p>
+                <p class="text-gray-400 text-xs sm:text-sm mt-1 font-mono">当前版本：v{{ app_version }}</p>
+                <p class="text-gray-500 text-xs sm:text-sm mt-1 leading-relaxed">由Pandabot工作室开发，访问主页：<a href="https://kards.pandabot.com.cn" target="_blank" class="text-blue-400 hover:text-blue-300">kards.pandabot.com.cn</a></p>
+                <p class="text-gray-500 text-xs sm:text-sm mt-1 leading-relaxed">本记牌器仅用于学习交流，请勿用于非法用途。访问<a href="https://github.com/PandaXHFF/Kards-recorder" target="_blank" class="text-blue-400 hover:text-blue-300">Github</a></p>
             </div>
-            <div class="flex items-center space-x-3 bg-gray-900 px-4 py-2 rounded-full border border-gray-800 shadow-inner">
+            <div class="w-full sm:w-auto flex items-center justify-between sm:justify-start space-x-3 bg-gray-900 px-3 sm:px-4 py-2 rounded-xl sm:rounded-full border border-gray-800 shadow-inner">
                 <span class="relative flex h-3 w-3">
                   <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"></span>
                   <span class="relative inline-flex rounded-full h-3 w-3 bg-emerald-500"></span>
                 </span>
-                <span class="text-emerald-400 text-sm font-mono tracking-wide">PORT: 44556</span>
+                <span class="text-emerald-400 text-xs sm:text-sm font-mono tracking-wide">PORT: 44556</span>
+                <div class="flex items-center space-x-2">
+                    <input id="listen-toggle" type="checkbox" class="h-4 w-4 rounded border-gray-700 text-emerald-400 focus:ring-emerald-500" />
+                    <span id="listen-status" class="text-gray-500 text-xs sm:text-sm font-mono tracking-wide">LISTEN: OFF</span>
+                </div>
+                <button data-proxy-cert-remove type="button" class="rounded-md border border-red-500/60 px-2.5 py-1 text-xs text-red-300 hover:bg-red-950/40 disabled:opacity-60">移除证书</button>
+                <span id="proxy-cert-inline-status" class="hidden text-xs font-mono"></span>
             </div>
         </header>
 
         <main>
             <div class="flex flex-col gap-6">
-                <section class="bg-gray-900 rounded-xl border border-gray-800 p-5">
+                <section class="bg-gray-900 rounded-xl border border-gray-800 p-3 sm:p-5">
                     <div class="flex items-center justify-between mb-3">
-                        <h2 class="text-lg font-semibold text-gray-200">玩家信息</h2>
+                        <h2 class="text-base sm:text-lg font-semibold text-gray-200">玩家信息</h2>
                     </div>
                     <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
                         <div class="bg-gray-950 p-3 rounded-lg border border-gray-800/60">
@@ -51,7 +58,61 @@
                     </div>
                 </section>
 
-                <section class="bg-gray-900 rounded-xl border border-gray-800 p-5">
+                <section class="bg-gray-900 rounded-xl border border-gray-800 p-3 sm:p-5">
+                    <div class="flex items-center justify-between mb-3">
+                        <h2 class="text-base sm:text-lg font-semibold text-gray-200">卡牌筛选</h2>
+                        <button id="filter-reset" type="button" class="rounded-md border border-gray-700 px-3 py-1 text-xs text-gray-300 hover:bg-gray-800">重置</button>
+                    </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                        <label class="block">
+                            <span class="block text-xs text-gray-500 mb-1">搜索</span>
+                            <input id="filter-search" type="search" placeholder="名称 / 阵营 / 类型" class="w-full rounded-md border border-gray-700 bg-gray-950 px-3 py-2 text-sm text-gray-200 outline-none focus:border-emerald-500" />
+                        </label>
+                        <label class="block">
+                            <span class="block text-xs text-gray-500 mb-1">阵营</span>
+                            <select id="filter-faction" class="w-full rounded-md border border-gray-700 bg-gray-950 px-3 py-2 text-sm text-gray-200 outline-none focus:border-emerald-500"></select>
+                        </label>
+                        <label class="block">
+                            <span class="block text-xs text-gray-500 mb-1">类型</span>
+                            <select id="filter-type" class="w-full rounded-md border border-gray-700 bg-gray-950 px-3 py-2 text-sm text-gray-200 outline-none focus:border-emerald-500"></select>
+                        </label>
+                        <label class="block">
+                            <span class="block text-xs text-gray-500 mb-1">稀有度</span>
+                            <select id="filter-rarity" class="w-full rounded-md border border-gray-700 bg-gray-950 px-3 py-2 text-sm text-gray-200 outline-none focus:border-emerald-500"></select>
+                        </label>
+                        <label class="block">
+                            <span class="block text-xs text-gray-500 mb-1">费用</span>
+                            <select id="filter-kredits" class="w-full rounded-md border border-gray-700 bg-gray-950 px-3 py-2 text-sm text-gray-200 outline-none focus:border-emerald-500"></select>
+                        </label>
+                        <label class="block">
+                            <span class="block text-xs text-gray-500 mb-1">系列</span>
+                            <select id="filter-set" class="w-full rounded-md border border-gray-700 bg-gray-950 px-3 py-2 text-sm text-gray-200 outline-none focus:border-emerald-500"></select>
+                        </label>
+                        <label class="block sm:col-span-2">
+                            <span class="block text-xs text-gray-500 mb-1">排序</span>
+                            <select id="filter-sort" class="w-full rounded-md border border-gray-700 bg-gray-950 px-3 py-2 text-sm text-gray-200 outline-none focus:border-emerald-500">
+                                <option value="count-desc">数量：多到少</option>
+                                <option value="kredits-asc">费用：低到高</option>
+                                <option value="kredits-desc">费用：高到低</option>
+                                <option value="name-asc">名称：A 到 Z</option>
+                                <option value="rarity-asc">稀有度</option>
+                                <option value="faction-asc">阵营</option>
+                                <option value="type-asc">类型</option>
+                            </select>
+                        </label>
+                    </div>
+                </section>
+
+                <section class="bg-gray-900 rounded-xl border border-gray-800 p-3 sm:p-5">
+                    <div class="flex items-center justify-between mb-3">
+                        <h2 class="text-base sm:text-lg font-semibold text-gray-200">手牌</h2>
+                        <div id="now-hand-count" class="text-xs text-gray-500 font-mono">0</div>
+                    </div>
+                    <div id="now-hand" class="min-h-[96px] bg-gray-950 rounded-lg border border-gray-800/60 p-2 sm:p-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 sm:gap-3">
+                        <span class="text-sm text-gray-600">等待手牌数据中...</span>
+                    </div>
+                </section>
+                <!-- <section class="bg-gray-900 rounded-xl border border-gray-800 p-5">
                     <div class="flex items-center justify-between mb-3">
                         <h2 class="text-lg font-semibold text-gray-200">初始手牌</h2>
                         <div id="starting-count" class="text-xs text-gray-500 font-mono">0</div>
@@ -59,26 +120,390 @@
                     <div id="starting-hand" class="min-h-[96px] bg-gray-950 rounded-lg border border-gray-800/60 p-4 grid grid-cols-5 gap-3">
                         <span class="text-sm text-gray-600">等待匹配数据中...</span>
                     </div>
-                </section>
+                </section> -->
 
-                <section class="bg-gray-900 rounded-xl border border-gray-800 p-5">
+                <section class="bg-gray-900 rounded-xl border border-gray-800 p-3 sm:p-5">
                     <div class="flex items-center justify-between mb-3">
-                        <h2 class="text-lg font-semibold text-gray-200">卡堆</h2>
+                        <h2 class="text-base sm:text-lg font-semibold text-gray-200">卡堆</h2>
                         <div id="deck-count" class="text-xs text-gray-500 font-mono">0</div>
                     </div>
-                    <div id="deck" class="min-h-[96px] bg-gray-950 rounded-lg border border-gray-800/60 p-4 grid grid-cols-5 gap-3">
+                    <div id="deck" class="min-h-[96px] bg-gray-950 rounded-lg border border-gray-800/60 p-2 sm:p-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 sm:gap-3">
                         <span class="text-sm text-gray-600">等待卡堆数据中...</span>
                     </div>
                 </section>
+
+                <section class="bg-gray-900 rounded-xl border border-gray-800 p-3 sm:p-5">
+                    <div class="flex items-center justify-between mb-3">
+                        <h2 class="text-base sm:text-lg font-semibold text-gray-200">已打出卡牌</h2>
+                        <div id="played-count" class="text-xs text-gray-500 font-mono">0</div>
+                    </div>
+                    <div id="played-cards" class="min-h-[96px] bg-gray-950 rounded-lg border border-gray-800/60 p-2 sm:p-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2 sm:gap-3">
+                        <span class="text-sm text-gray-600">等待出牌数据中...</span>
+                    </div>
+                </section>
+
             </div>
         </main>
     </div>
 
+    <div id="proxy-warning-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black/70 p-4">
+        <div class="w-full max-w-md rounded-lg border border-yellow-500/50 bg-gray-950 p-5 shadow-2xl">
+            <h2 class="text-lg font-semibold text-yellow-300">代理风险提示</h2>
+            <p class="mt-3 text-sm leading-6 text-gray-300">
+                开启代理后，程序会临时修改系统代理并通过本地 mitmproxy 捕获 KARDS 相关流量。为解密 HTTPS 流量，可能需要在系统中安装并信任本地代理证书；信任该证书会允许本机代理解密经过它的 HTTPS 连接，请仅在可信环境中使用，使用结束后及时关闭代理，并在不再需要时移除该证书。
+            </p>
+            <p id="proxy-cert-status" class="mt-3 hidden rounded-md border px-3 py-2 text-xs leading-5"></p>
+            <div class="mt-5 flex flex-col-reverse gap-3 sm:flex-row sm:justify-between">
+                <button data-proxy-cert-remove type="button" class="rounded-md border border-red-500/60 px-4 py-2 text-sm text-red-300 hover:bg-red-950/40 disabled:opacity-60">移除代理证书</button>
+                <div class="flex justify-end gap-3">
+                <button id="proxy-warning-cancel" type="button" class="rounded-md border border-gray-700 px-4 py-2 text-sm text-gray-300 hover:bg-gray-900">取消</button>
+                <button id="proxy-warning-ack" type="button" class="rounded-md bg-yellow-400 px-4 py-2 text-sm font-semibold text-gray-950 hover:bg-yellow-300">我已知晓</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <script>
+        let proxyWarningAcknowledged = false;
+        let latestState = null;
+        const CARD_FILTER_OPTIONS = {{ card_filter_options | tojson }};
+        const cardFilters = {
+            search: '',
+            faction: '',
+            type: '',
+            rarity: '',
+            kredits: '',
+            set: '',
+            sort: 'count-desc'
+        };
+        const RARITY_ORDER = { Standard: 1, Limited: 2, Special: 3, Elite: 4 };
+
+        function escapeHtml(value) {
+            return String(value ?? '')
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;')
+                .replace(/'/g, '&#39;');
+        }
+
+        function normalizeText(value) {
+            return String(value ?? '').toLowerCase().trim();
+        }
+
+        function addSelectOptions(selectId, values, allLabel) {
+            const selectEl = document.getElementById(selectId);
+            if (!selectEl) return;
+            selectEl.innerHTML = `<option value="">${escapeHtml(allLabel)}</option>`;
+            (values || []).forEach(value => {
+                const text = String(value);
+                const option = document.createElement('option');
+                option.value = text;
+                option.textContent = text;
+                selectEl.appendChild(option);
+            });
+        }
+
+        function populateCardFilterOptions() {
+            addSelectOptions('filter-faction', CARD_FILTER_OPTIONS.factions, '全部阵营');
+            addSelectOptions('filter-type', CARD_FILTER_OPTIONS.types, '全部类型');
+            addSelectOptions('filter-rarity', CARD_FILTER_OPTIONS.rarities, '全部稀有度');
+            addSelectOptions('filter-kredits', CARD_FILTER_OPTIONS.kredits, '全部费用');
+            addSelectOptions('filter-set', CARD_FILTER_OPTIONS.sets, '全部系列');
+        }
+
+        function readCardFilters() {
+            cardFilters.search = document.getElementById('filter-search')?.value ?? '';
+            cardFilters.faction = document.getElementById('filter-faction')?.value ?? '';
+            cardFilters.type = document.getElementById('filter-type')?.value ?? '';
+            cardFilters.rarity = document.getElementById('filter-rarity')?.value ?? '';
+            cardFilters.kredits = document.getElementById('filter-kredits')?.value ?? '';
+            cardFilters.set = document.getElementById('filter-set')?.value ?? '';
+            cardFilters.sort = document.getElementById('filter-sort')?.value ?? 'count-desc';
+        }
+
+        function bindCardFilters() {
+            ['filter-search', 'filter-faction', 'filter-type', 'filter-rarity', 'filter-kredits', 'filter-set', 'filter-sort'].forEach(id => {
+                const el = document.getElementById(id);
+                if (!el) return;
+                const eventName = id === 'filter-search' ? 'input' : 'change';
+                el.addEventListener(eventName, () => {
+                    readCardFilters();
+                    if (latestState) renderState(latestState);
+                });
+            });
+
+            const resetEl = document.getElementById('filter-reset');
+            if (resetEl) {
+                resetEl.addEventListener('click', () => {
+                    const searchEl = document.getElementById('filter-search');
+                    if (searchEl) searchEl.value = '';
+                    ['filter-faction', 'filter-type', 'filter-rarity', 'filter-kredits', 'filter-set'].forEach(id => {
+                        const el = document.getElementById(id);
+                        if (el) el.value = '';
+                    });
+                    const sortEl = document.getElementById('filter-sort');
+                    if (sortEl) sortEl.value = 'count-desc';
+                    readCardFilters();
+                    if (latestState) renderState(latestState);
+                });
+            }
+        }
+
+        function getDisplayTitle(card) {
+            return card?.title_zh || card?.title_en || card?.name || '';
+        }
+
+        function cardFromName(cardId, name) {
+            return {
+                card_id: cardId,
+                name,
+                image: `${name}.avif`,
+                title_en: name,
+                title_zh: name,
+                faction: '',
+                type: '',
+                rarity: '',
+                set: '',
+                kredits: null
+            };
+        }
+
+        function groupCardEntries(cards) {
+            const groups = new Map();
+            (cards || [])
+                .filter(card => card && card.name)
+                .forEach(card => {
+                    const key = card.card_data_id || card.image || card.name;
+                    const existing = groups.get(key);
+                    if (existing) {
+                        existing.count += 1;
+                    } else {
+                        groups.set(key, { ...card, count: 1 });
+                    }
+                });
+            return Array.from(groups.values());
+        }
+
+        function cardMatchesFilters(card) {
+            if (cardFilters.faction && card.faction !== cardFilters.faction) return false;
+            if (cardFilters.type && card.type !== cardFilters.type) return false;
+            if (cardFilters.rarity && card.rarity !== cardFilters.rarity) return false;
+            if (cardFilters.kredits && String(card.kredits ?? '') !== cardFilters.kredits) return false;
+            if (cardFilters.set && card.set !== cardFilters.set) return false;
+
+            const query = normalizeText(cardFilters.search);
+            if (!query) return true;
+            const haystack = normalizeText([
+                card.name,
+                card.title_en,
+                card.title_zh,
+                card.faction,
+                card.type,
+                card.rarity,
+                card.set,
+                card.kredits
+            ].join(' '));
+            return haystack.includes(query);
+        }
+
+        function compareText(a, b) {
+            return String(a || '').localeCompare(String(b || ''), 'zh-Hans', { numeric: true, sensitivity: 'base' });
+        }
+
+        function compareCards(a, b) {
+            const sort = cardFilters.sort || 'count-desc';
+            if (sort === 'kredits-asc') {
+                return (Number(a.kredits ?? 999) - Number(b.kredits ?? 999)) || compareText(getDisplayTitle(a), getDisplayTitle(b));
+            }
+            if (sort === 'kredits-desc') {
+                return (Number(b.kredits ?? -1) - Number(a.kredits ?? -1)) || compareText(getDisplayTitle(a), getDisplayTitle(b));
+            }
+            if (sort === 'name-asc') {
+                return compareText(getDisplayTitle(a), getDisplayTitle(b));
+            }
+            if (sort === 'rarity-asc') {
+                return ((RARITY_ORDER[a.rarity] || 99) - (RARITY_ORDER[b.rarity] || 99)) || compareText(getDisplayTitle(a), getDisplayTitle(b));
+            }
+            if (sort === 'faction-asc') {
+                return compareText(a.faction, b.faction) || compareText(getDisplayTitle(a), getDisplayTitle(b));
+            }
+            if (sort === 'type-asc') {
+                return compareText(a.type, b.type) || compareText(getDisplayTitle(a), getDisplayTitle(b));
+            }
+            return (b.count - a.count) || compareText(getDisplayTitle(a), getDisplayTitle(b));
+        }
+
+        function renderCardGroups(containerEl, countEl, groups, totalCount, emptyText, label = '卡牌') {
+            const visibleGroups = groups.filter(cardMatchesFilters).sort(compareCards);
+            const visibleCount = visibleGroups.reduce((sum, card) => sum + card.count, 0);
+
+            if (countEl) {
+                countEl.textContent = visibleCount === totalCount ? totalCount.toString() : `${visibleCount}/${totalCount}`;
+            }
+            if (!containerEl) return;
+            if (totalCount === 0) {
+                containerEl.innerHTML = `<span class="text-sm text-gray-600">${escapeHtml(emptyText)}</span>`;
+                return;
+            }
+            if (visibleGroups.length === 0) {
+                containerEl.innerHTML = `<span class="text-sm text-gray-600">没有符合筛选的卡牌</span>`;
+                return;
+            }
+            containerEl.innerHTML = visibleGroups
+                .map(card => buildCardImageHtml(card, label, card.count))
+                .join('');
+        }
+
+        async function fetchListenStatus() {
+            try {
+                const res = await fetch('/api/listen_status');
+                const data = await res.json();
+                proxyWarningAcknowledged = !!data.proxy_warning_acknowledged;
+                updateListenUI(!!data.listening);
+            } catch (e) {
+                console.error("Failed to fetch listen status:", e);
+            }
+        }
+
+        function updateListenUI(listening) {
+            const toggleEl = document.getElementById('listen-toggle');
+            const statusEl = document.getElementById('listen-status');
+            toggleEl.checked = listening;
+            if (listening) {
+                statusEl.textContent = 'LISTEN: ON';
+                statusEl.className = 'text-emerald-400 text-sm font-mono tracking-wide';
+            } else {
+                statusEl.textContent = 'LISTEN: OFF';
+                statusEl.className = 'text-gray-500 text-sm font-mono tracking-wide';
+            }
+        }
+
+        function showProxyWarning() {
+            return new Promise((resolve) => {
+                const modalEl = document.getElementById('proxy-warning-modal');
+                const ackEl = document.getElementById('proxy-warning-ack');
+                const cancelEl = document.getElementById('proxy-warning-cancel');
+                const close = (confirmed) => {
+                    modalEl.classList.add('hidden');
+                    modalEl.classList.remove('flex');
+                    ackEl.removeEventListener('click', onAck);
+                    cancelEl.removeEventListener('click', onCancel);
+                    resolve(confirmed);
+                };
+                const onAck = () => close(true);
+                const onCancel = () => close(false);
+
+                ackEl.addEventListener('click', onAck);
+                cancelEl.addEventListener('click', onCancel);
+                modalEl.classList.remove('hidden');
+                modalEl.classList.add('flex');
+            });
+        }
+
+        function setProxyCertStatus(message, ok = true) {
+            const statusEl = document.getElementById('proxy-cert-status');
+            if (!statusEl) return;
+            statusEl.textContent = message;
+            statusEl.classList.remove('hidden', 'border-emerald-500/50', 'bg-emerald-950/30', 'text-emerald-200', 'border-red-500/50', 'bg-red-950/30', 'text-red-200');
+            if (ok) {
+                statusEl.classList.add('border-emerald-500/50', 'bg-emerald-950/30', 'text-emerald-200');
+            } else {
+                statusEl.classList.add('border-red-500/50', 'bg-red-950/30', 'text-red-200');
+            }
+        }
+
+        async function removeProxyCert() {
+            const removeCertButtons = Array.from(document.querySelectorAll('[data-proxy-cert-remove]'));
+            const confirmed = window.confirm('确定要移除当前用户信任的 mitmproxy 代理证书吗？移除后再次开启代理可能需要重新安装证书。');
+            if (!confirmed) return;
+
+            removeCertButtons.forEach(button => {
+                button.disabled = true;
+                button.dataset.originalText = button.textContent;
+                button.textContent = '移除中...';
+            });
+            setProxyCertStatus('正在停止代理并移除证书...', true);
+
+            try {
+                const res = await fetch('/api/remove_proxy_cert', { method: 'POST' });
+                const data = await res.json();
+                if (!data.ok) {
+                    throw new Error(data.message || '移除证书失败');
+                }
+                setProxyCertStatus('代理证书已移除。', true);
+                await fetchListenStatus();
+            } catch (e) {
+                console.error("Failed to remove proxy cert:", e);
+                setProxyCertStatus(e.message || '移除证书失败。', false);
+            } finally {
+                removeCertButtons.forEach(button => {
+                    button.disabled = false;
+                    button.textContent = button.dataset.originalText || '移除证书';
+                    delete button.dataset.originalText;
+                });
+            }
+        }
+
+        (function bindProxyCertButtons() {
+            document.querySelectorAll('[data-proxy-cert-remove]').forEach(button => {
+                button.addEventListener('click', removeProxyCert);
+            });
+        })();
+
+        async function setListening(enabled) {
+            const toggleEl = document.getElementById('listen-toggle');
+            const statusEl = document.getElementById('listen-status');
+
+            if (enabled && !proxyWarningAcknowledged) {
+                const confirmed = await showProxyWarning();
+                if (!confirmed) {
+                    updateListenUI(false);
+                    return;
+                }
+                proxyWarningAcknowledged = true;
+            }
+
+            toggleEl.disabled = true;
+            statusEl.textContent = enabled ? 'LISTEN: STARTING...' : 'LISTEN: STOPPING...';
+            statusEl.className = 'text-yellow-400 text-sm font-mono tracking-wide';
+
+            try {
+                const res = await fetch('/api/toggle_listen', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        enabled,
+                        proxy_warning_acknowledged: enabled ? proxyWarningAcknowledged : undefined
+                    })
+                });
+                const data = await res.json();
+                if (!data.ok) {
+                    throw new Error(data.message || 'toggle failed');
+                }
+                proxyWarningAcknowledged = !!data.proxy_warning_acknowledged;
+                updateListenUI(!!data.listening);
+            } catch (e) {
+                console.error("Failed to toggle listen:", e);
+                await fetchListenStatus();
+            } finally {
+                toggleEl.disabled = false;
+            }
+        }
+
+        (function bindListenSwitch() {
+            const toggleEl = document.getElementById('listen-toggle');
+            if (!toggleEl) return;
+            toggleEl.addEventListener('change', () => setListening(toggleEl.checked));
+        })();
+
+        fetchListenStatus();
+
         async function fetchCurrentState() {
             try {
                 const res = await fetch('/api/current_state');
                 const state = await res.json();
+                latestState = state;
                 renderState(state);
             } catch (e) {
                 console.error("Failed to fetch current state:", e);
@@ -92,66 +517,147 @@
             const startingCountEl = document.getElementById('starting-count');
             const deckEl = document.getElementById('deck');
             const deckCountEl = document.getElementById('deck-count');
+            const nowHandEl = document.getElementById('now-hand');
+            const nowHandCountEl = document.getElementById('now-hand-count');
+            const playedEl = document.getElementById('played-cards');
+            const playedCountEl = document.getElementById('played-count');
+            const nowHandSection = nowHandEl ? nowHandEl.closest('section') : null;
+            if (nowHandSection) {
+                nowHandSection.style.display = 'none';
+            }
+            const deckTitleEl = deckEl ? deckEl.closest('section')?.querySelector('h2') : null;
+            if (deckTitleEl) {
+                deckTitleEl.textContent = '剩余卡牌';
+            }
 
             const currentPlayerId = state?.current_player_id ?? 'N/A';
             const playerNameFull = state?.player_name_full ?? 'N/A';
             playerIdEl.textContent = currentPlayerId;
             playerNameEl.textContent = playerNameFull;
 
-            const startingMap = state?.starting_hand_card_list ?? {};
-            const startingEntries = Object.entries(startingMap);
-            const startingCards = startingEntries.map(([cardId, name]) => ({ cardId, name }));
+            // 初始手牌区域可能被隐藏/注释，先判空避免中断后续渲染。
+            if (startingEl && startingCountEl) {
+                const startingMap = state?.starting_hand_card_list ?? {};
+                const startingEntries = Object.entries(startingMap);
+                const startingCards = startingEntries.map(([cardId, name]) => ({ cardId, name }));
 
-            startingCountEl.textContent = startingCards.length.toString();
-            if (startingCards.length === 0) {
-                startingEl.innerHTML = `<span class="text-sm text-gray-600">等待匹配数据中...</span>`;
-            } else {
-                startingEl.innerHTML = startingCards.map(({ cardId, name }) => buildCardImageHtml(name, `手牌#${cardId}`)).join('');
+                startingCountEl.textContent = startingCards.length.toString();
+                if (startingCards.length === 0) {
+                    startingEl.innerHTML = `<span class="text-sm text-gray-600">等待匹配数据中...</span>`;
+                } else {
+                    startingEl.innerHTML = startingCards.map(({ cardId, name }) => buildCardImageHtml(name, `手牌#${cardId}`)).join('');
+                }
             }
-
             const deckMap = state?.deck_list ?? {};
             const deckEntries = Object.entries(deckMap);
-            deckEntries.sort((a, b) => {
-                const na = Number(a[0]);
-                const nb = Number(b[0]);
-                const aNaN = Number.isNaN(na);
-                const bNaN = Number.isNaN(nb);
-                if (aNaN && bNaN) return 0;
-                if (aNaN) return 1;
-                if (bNaN) return -1;
-                return na - nb;
-            });
-            const deckCards = deckEntries.map(([location, name]) => ({ location, name }));
+            const deckCards = Array.isArray(state?.deck_cards)
+                ? state.deck_cards
+                : deckEntries.map(([cardId, name]) => cardFromName(cardId, name));
+            const groupedDeckCards = groupCardEntries(deckCards);
+            renderCardGroups(deckEl, deckCountEl, groupedDeckCards, deckCards.length, '等待卡牌数据中...', '卡牌');
 
-            deckCountEl.textContent = deckCards.length.toString();
-            if (deckCards.length === 0) {
-                deckEl.innerHTML = `<span class="text-sm text-gray-600">等待卡堆数据中...</span>`;
+            const playedCards = Array.isArray(state?.played_card_list) ? state.played_card_list : [];
+            const groupedPlayedCards = groupCardEntries(playedCards);
+            renderCardGroups(playedEl, playedCountEl, groupedPlayedCards, playedCards.length, '等待出牌数据中...', '已打出');
+
+            // 手牌逻辑（按 card_id 排序，保持稳定展示）
+            const nowHandList = Array.isArray(state?.now_hand_card_list) ? state.now_hand_card_list : [];
+            const sortedNowHandCards = nowHandList
+                .map(card => ({
+                    card_id: card?.card_id ?? '',
+                    name: card?.name ?? ''
+                }))
+                .filter(card => card.name)
+                .sort((a, b) => Number(a.card_id) - Number(b.card_id));
+
+            nowHandCountEl.textContent = sortedNowHandCards.length.toString();
+            if (sortedNowHandCards.length === 0) {
+                nowHandEl.innerHTML = `<span class="text-sm text-gray-600">等待手牌数据中...</span>`;
             } else {
-                deckEl.innerHTML = deckCards.map(({ location, name }) => buildCardImageHtml(name, `卡堆#${location}`)).join('');
+                nowHandEl.innerHTML = sortedNowHandCards
+                    .map(({ card_id, name }) => buildCardImageHtml(name, `手牌#${card_id}`))
+                    .join('');
             }
         }
 
-        function buildCardImageHtml(cardName, label) {
-            const fileName = `${cardName}.avif`;
+        // 修改：增加 count 参数，并在有数值时渲染角标
+        function handleCardImageError(imgEl) {
+            if (imgEl.dataset.downloadQueued) {
+                imgEl.style.display = 'none';
+                imgEl.nextElementSibling.style.display = 'block';
+                return;
+            }
+
+            const fileName = imgEl.dataset.fileName;
+            if (!fileName) {
+                imgEl.style.display = 'none';
+                imgEl.nextElementSibling.style.display = 'block';
+                return;
+            }
+
+            imgEl.dataset.downloadQueued = '1';
+            fetch('/api/download_image', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ filename: fileName })
+            }).catch(e => console.error('Failed to queue image download:', e));
+
+            setTimeout(() => {
+                imgEl.src = `/all_image/${encodeURIComponent(fileName)}?retry=${Date.now()}`;
+            }, 1200);
+        }
+
+        function buildCardImageHtml(cardOrName, label, count = null) {
+            const card = typeof cardOrName === 'object' && cardOrName !== null
+                ? cardOrName
+                : cardFromName('', cardOrName);
+            const cardName = card.name || '';
+            const fileName = card.image || `${cardName}.avif`;
             const src = `/all_image/${encodeURIComponent(fileName)}`;
-            const safeTitle = `${label} ${cardName}`;
+            const displayTitle = getDisplayTitle(card);
+            const safeTitle = `${label} ${displayTitle || cardName}`;
+
+            // 构建右下角的数量角标
+            const badgeHtml = count !== null
+                ? `<div class="absolute bottom-1 right-1 bg-gray-950/90 text-yellow-400 text-xs font-bold px-1.5 py-0.5 rounded border border-gray-700 shadow-sm">x${count}</div>`
+                : '';
+            const chips = [
+                card.kredits !== null && card.kredits !== undefined && card.kredits !== '' ? `${card.kredits}K` : '',
+                card.faction,
+                card.type,
+                card.rarity
+            ].filter(Boolean);
+            const chipsHtml = chips.length
+                ? `<div class="mt-1 flex flex-wrap gap-1">${chips.map(chip => `<span class="rounded border border-gray-700 bg-gray-950 px-1 py-0.5 text-[10px] leading-4 text-gray-400">${escapeHtml(chip)}</span>`).join('')}</div>`
+                : '';
+
+            // 给外层容器加上 relative 类名以支持绝对定位的角标
             return `
-                <div class="bg-gray-900 rounded-lg border border-gray-800 overflow-hidden">
+                <div class="relative bg-gray-900 rounded-lg border border-gray-800 overflow-hidden">
                     <img
                         src="${src}"
-                        alt="${safeTitle}"
-                        title="${safeTitle}"
+                        alt="${escapeHtml(safeTitle)}"
+                        title="${escapeHtml(safeTitle)}"
                         class="w-full h-auto block"
                         loading="lazy"
-                        onerror="this.style.display='none';this.nextElementSibling.style.display='block';"
+                        data-file-name="${escapeHtml(fileName)}"
+                        onerror="handleCardImageError(this)"
                     />
-                    <div class="hidden p-2 text-[11px] text-red-300 font-mono break-all">
-                        图片缺失: ${fileName}
+                    <div class="hidden p-2 text-[10px] sm:text-[11px] text-red-300 font-mono break-all">
+                        图片缺失: ${escapeHtml(fileName)}
                     </div>
+                    <div class="border-t border-gray-800 px-2 py-2">
+                        <div class="truncate text-[11px] font-semibold text-gray-200" title="${escapeHtml(displayTitle || cardName)}">${escapeHtml(displayTitle || cardName)}</div>
+                        ${chipsHtml}
+                    </div>
+                    ${badgeHtml}
                 </div>
             `;
         }
 
+        populateCardFilterOptions();
+        bindCardFilters();
+        readCardFilters();
         setInterval(fetchCurrentState, 2000);
         fetchCurrentState();
     </script>

@@ -1,0 +1,11 @@
+{
+  "receiver_host": "0.0.0.0",
+  "receiver_port": 44556,
+  "proxy_host": "127.0.0.1",
+  "proxy_port": 8080,
+  "target_host": "kards.live.1939api.com",
+  "version_api_url": "https://k-api.pandabot.com.cn/api/a/version",
+  "image_download_url": "https://k-api.pandabot.com.cn/file/all_image.zip",
+  "recorder_download_url": "https://k-api.pandabot.com.cn/file/kards_recorder.exe",
+  "ingest_queue_maxsize": 5000
+}
